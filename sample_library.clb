@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LightBurnLibrary DisplayName="Viking Sample">
+    <Material name="Birch Plywood">
+        <Entry Thickness="3.0000" Desc="Cut through">
+            <CutSetting type="Cut">
+                <index Value="0"/>
+                <name Value="C00"/>
+                <LinkPath Value="Birch Plywood/3.0000/Cut through"/>
+                <minPower Value="25"/>
+                <maxPower Value="30"/>
+                <speed Value="20"/>
+                <numPasses Value="1"/>
+                <kerf Value="0"/>
+                <priority Value="0"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="3.0000" Desc="Light score">
+            <CutSetting type="Cut">
+                <index Value="1"/>
+                <name Value="C01"/>
+                <minPower Value="10"/>
+                <maxPower Value="12"/>
+                <speed Value="150"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="3.0000" Desc="Text engrave">
+            <CutSetting type="Scan">
+                <index Value="2"/>
+                <name Value="C02"/>
+                <minPower Value="15"/>
+                <maxPower Value="22"/>
+                <speed Value="400"/>
+                <interval Value="0.1"/>
+                <bidir Value="1"/>
+                <overscanPercent Value="2.5"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="6.0000" Desc="Cut through">
+            <CutSetting type="Cut">
+                <index Value="0"/>
+                <name Value="C00"/>
+                <minPower Value="45"/>
+                <maxPower Value="55"/>
+                <speed Value="12"/>
+                <numPasses Value="2"/>
+            </CutSetting>
+        </Entry>
+    </Material>
+    <Material name="Walnut">
+        <Entry Thickness="-1.0000" NoThickTitle="Any" Desc="Photo - Jarvis">
+            <CutSetting type="Image">
+                <index Value="3"/>
+                <name Value="C03"/>
+                <minPower Value="8"/>
+                <maxPower Value="14"/>
+                <speed Value="350"/>
+                <interval Value="0.0847"/>
+                <dpi Value="300"/>
+                <ditherMode Value="jarvis"/>
+                <customSetting Value="kept-as-is"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="-1.0000" Desc="Deep letters">
+            <CutSetting type="Scan">
+                <index Value="4"/>
+                <name Value="C04"/>
+                <minPower Value="40"/>
+                <maxPower Value="60"/>
+                <speed Value="250"/>
+                <numPasses Value="4"/>
+                <interval Value="0.08"/>
+            </CutSetting>
+        </Entry>
+    </Material>
+</LightBurnLibrary>
