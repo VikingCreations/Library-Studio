@@ -1,27 +1,51 @@
 # Viking Library Studio
 
-A visual browser view of your LightBurn material library (`.clb`) that writes every change straight back to the file LightBurn reads.
+A visual, browser-based home for your LightBurn material settings. Everything is stored in Library Studio's own database, and the LightBurn material library (`.clb`) is exported from it, automatically after every change if you like.
+
+![Library view](docs/screenshot_grid.png)
 
 ## Run it
 ```
 pip install -r requirements.txt
-python library_studio.py "C:\path\to\YourLibrary.clb"
+python library_studio.py
 ```
-Open http://127.0.0.1:5057. Next time you can run `python library_studio.py` with no path and it reopens the last library.
+Open http://127.0.0.1:5057 (only reachable from this computer).
 
-![Library view](docs/screenshot_grid.png)
+The database is `library_studio.db`, created next to the script on first run. Use `--db path\to\file.db` to keep it somewhere else, for example a synced folder, and `--port` to change the port.
 
-## What it does
-- Materials in a sidebar; each material's settings show as cards grouped by thickness, colour-coded by mode (Line, Fill, Offset Fill, Image) with power and speed bars.
-- Click a card to edit it: description, thickness, mode, power, speed, passes, interval, DPI, dither and more. "All other values" shows every other value LightBurn stored, and lets you add one.
-- Add, duplicate, move and delete settings and materials. Ctrl/Cmd+Z undoes.
-- Search across materials and settings, and filter by mode.
+## First-time setup
+1. Click **LightBurn file…**.
+2. **Export file:** enter the path of the `.clb` you want LightBurn to load, then click **Save path**. Leave **Auto-export after every change** ticked.
+3. **Import:** choose your existing `.clb` and click **Import file**. You only need to do this once. After that, the database is the master copy.
 
-## How the file stays in sync
-- Changes save to the `.clb` about half a second after you make them (atomic write, so LightBurn never reads a half-written file).
-- Snapshots go to a `<library>_backups` folder next to the file: one when you first save in a session, then at most every 5 minutes, last 30 kept.
-- The app checks the file every 2 seconds. If LightBurn saves it, the page reloads that version. If both changed at once, the file on disk wins and your last edit is not written.
-- Anything in the file the app doesn't recognise is kept exactly as it was.
+## Everyday use
+- Materials are listed on the left. Each material's settings show as cards grouped by thickness and colour-coded by mode (Line, Fill, Offset Fill, Image).
+- Click a card to edit description, thickness, material, mode, power, speed, passes, interval, DPI, dither and more. **All other LightBurn values** holds everything else LightBurn stores.
+- **Notes** on each setting are kept in the database only and are never exported. Use them for test results, wood batches and air assist settings.
+- Add, duplicate, move and delete settings and materials. **Undo** (Ctrl/Cmd+Z) steps back through the last 100 changes.
+- **Download .clb** gives you a copy at any time, for example to share.
 
-## With LightBurn open
-LightBurn loads the library into memory, so after editing here, reload it in LightBurn's Library window (Load the same file) to see the changes. Avoid editing the same library in LightBurn and here at the same time.
+## How the LightBurn file is kept up to date
+- With auto-export on, every change rewrites the export `.clb` straight away, replacing it in one step so LightBurn never reads a half-written file.
+- Before the old file is overwritten, a copy goes in `<name>_backups` next to it, at most every 5 minutes and always before a manual export. The last 30 are kept.
+- If the `.clb` is changed outside Library Studio, for example saved from LightBurn's own library window, auto-export pauses and a banner offers two choices: **Import those changes** (merge into the database) or **Overwrite with database**.
+- LightBurn keeps the library in memory, so after changes here, load the file again in LightBurn's Library window to see them.
+
+![LightBurn file panel](docs/screenshot_file.png)
+
+## Import rules
+- **Merge** adds new materials and settings. A setting with the same material, thickness and description has its LightBurn values replaced, and its notes are kept. Nothing is deleted.
+- **Replace** clears the database and loads the file. Undo can reverse it.
+- Any XML in the file that Library Studio doesn't recognise is stored and written back unchanged.
+
+## Backing up the database
+**LightBurn file… → Download database backup (.sql)** saves a full dump. You can also simply copy `library_studio.db` while the app is stopped.
+
+## Database layout (SQLite)
+| table | holds |
+|---|---|
+| `materials` | name, notes |
+| `entries` | one LightBurn setting: material, description, thickness (NULL = none), notes, last changed |
+| `cut_settings` | mode (`Cut`, `Scan`, `Offset`, `Image`) and its values, in LightBurn's order |
+| `settings` | export path, auto-export, last export |
+| `history` | snapshots for undo |

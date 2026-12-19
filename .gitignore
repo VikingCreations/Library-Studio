@@ -6,3 +6,5 @@ env/
 *.tmp
 .vs/
 .vscode/
+*.db
+*.db-journal
