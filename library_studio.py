@@ -433,7 +433,16 @@ TEMPLATES = {
 }
 
 
+TYPE_ALIASES = {"line": "Cut", "cut": "Cut", "fill": "Scan", "scan": "Scan", "offset": "Offset",
+                "offset fill": "Offset", "image": "Image"}
+
+
+def normalize_type(typ):
+    return TYPE_ALIASES.get(str(typ or "").strip().lower(), typ or "Cut")
+
+
 def template_for(typ):
+    typ = normalize_type(typ)
     # Prefer a real setting of this type from the library so LightBurn gets every value it expects.
     for m in load_library():
         for e in m["entries"]:
@@ -662,6 +671,18 @@ details.adv summary{cursor:pointer;color:var(--mut);font-size:12px;margin:16px 0
 .box{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
 .box h4{margin:0 0 8px;font-size:14px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.switch{display:inline-flex;flex-direction:row;align-self:flex-start;align-items:center;gap:10px;cursor:pointer;user-select:none;font-size:13px;color:var(--fg);padding:4px 0}
+.switch input{display:none}
+.switch .track{width:40px;height:22px;border-radius:11px;background:#3a414e;position:relative;transition:background .15s;flex:none}
+.switch .track:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.switch input:checked+.track{background:var(--ok)}
+.switch input:checked+.track:after{left:21px}
+.switch .st{color:var(--mut);font-size:12px;min-width:22px}
+.switch input:checked~.st{color:var(--ok)}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.modes button{padding:9px 4px;border-left:4px solid var(--c);font-weight:600}
+.modes button.on{background:#2b2218;border-color:var(--c);color:var(--fg);box-shadow:inset 0 0 0 1px var(--c)}
+#newMat{display:none;padding:0 10px 10px;gap:6px}#newMat.on{display:flex}#newMat input{flex:1;min-width:0}
 </style></head><body>
 <header>
   <h1><b>Viking</b> Library Studio</h1>
@@ -676,6 +697,7 @@ details.adv summary{cursor:pointer;color:var(--mut);font-size:12px;margin:16px 0
 <div class="wrap">
   <aside>
     <div class="top"><input id="q" placeholder="Search materials & settings"><button id="addMat" title="Add material">+</button></div>
+    <div id="newMat"><input id="newMatName" placeholder="New material name"><button class="pri" id="newMatOk">Add</button></div>
     <div id="mats"></div>
   </aside>
   <main id="main"></main>
@@ -685,6 +707,8 @@ details.adv summary{cursor:pointer;color:var(--mut);font-size:12px;margin:16px 0
   <div class="db" id="dBody"></div><div class="dfoot" id="dFoot"></div></div>
 <div id="filePanel" class="panel"><div class="dh"><h2>LightBurn file</h2><button class="ghost" data-close>✕</button></div>
   <div class="db" id="fBody"></div></div>
+<div id="addPanel" class="panel"><div class="dh"><h2>New setting</h2><button class="ghost" data-close>✕</button></div>
+  <div class="db" id="aBody"></div><div class="dfoot" id="aFoot"></div></div>
 <div id="toast"></div>
 <script>
 let S=null, selMat=null, typeFilter=new Set(), openEntry=null, openSub=0;
@@ -718,9 +742,24 @@ const mat=()=>S.library.find(m=>m.id===selMat);
 const findEntry=id=>{for(const m of S.library)for(const e of m.entries)if(e.id===id)return[m,e];return[]};
 const FIELDS=[
  ["Power & speed",[["maxPower","Max power","%"],["minPower","Min power","%"],["speed","Speed","mm/s"],["numPasses","Passes",""]]],
- ["Fill / image",[["interval","Line interval","mm"],["dpi","DPI",""],["angle","Scan angle","°"],["crossHatch","Cross-hatch","0/1"],["bidir","Bi-directional","0/1"],["overscan","Overscan","mm"],["overscanPercent","Overscan","%"],["ditherMode","Dither mode",""]]],
- ["Cut extras",[["tabsEnabled","Tabs","0/1"],["tabSize","Tab size","mm"],["kerf","Kerf offset","mm"],["perforate","Perforate","0/1"]]],
- ["Air & Z",[["zOffset","Z offset","mm"],["zPerPass","Z step / pass","mm"],["frequency","Frequency","Hz"]]]];
+ ["Fill / image",[["interval","Line interval","mm"],["dpi","DPI",""],["angle","Scan angle","°"],["crossHatch","Cross-hatch",""],["bidir","Bi-directional",""],["overscan","Overscan","mm"],["overscanPercent","Overscan","%"],["ditherMode","Dither mode",""]]],
+ ["Cut extras",[["tabsEnabled","Tabs",""],["tabSize","Tab size","mm"],["kerf","Kerf offset","mm"],["perforate","Perforate",""]]],
+ ["Air & Z",[["airAssist","Air assist",""],["zOffset","Z offset","mm"],["zPerPass","Z step / pass","mm"],["frequency","Frequency","Hz"]]]];
+// On/off values LightBurn stores as 0/1 (or True/False). Shown as toggle switches.
+const BOOLS=new Set(["crossHatch","bidir","tabsEnabled","perforate","airAssist","enableLaser1","enableLaser2","doOutput","hide",
+  "floodFill","useBorder","negative","flipX","flipY","overcut","rampOuter","rampEnabled","enableZStep","enablePowerScale",
+  "autoRotate","tabsUseCount","useMultiPass","enableMulti","dotMode","halftoneEnabled","constPower","scanOpt","rampInner","skipEvery"]);
+const isTrue=v=>/^(1|true|yes|on)$/i.test(String(v??"").trim());
+const looksBool=(k,v)=>BOOLS.has(k)||(/^(enable|use|is|do|has)[A-Z]|Enabled$/.test(k)&&/^(0|1|true|false)$/i.test(String(v??"")));
+function toggle(on,onchange,text){const i=el("input",{type:"checkbox",checked:on,onchange:ev=>{st.textContent=ev.target.checked?"On":"Off";onchange(ev.target.checked)}});
+  const st=el("span",{class:"st",textContent:on?"On":"Off"});return el("label",{class:"switch"},i,el("span",{class:"track"}),text?el("span",{},text):null,st)}
+function boolOut(old,on){return /^(true|false)$/i.test(String(old??""))?(on?(old[0]==="T"?"True":"true"):(old[0]==="T"?"False":"false")):(on?"1":"0")}
+function field(cs,k,label,unit,save){
+  const v=P(cs,k);
+  if(looksBool(k,v))return el("label",{},label,toggle(isTrue(v),on=>{setP(cs,k,boolOut(v,on));save()}));
+  return el("label",{},label+(unit?` (${unit})`:""),inp(v,val=>{setP(cs,k,val);save()}))}
+function modePicker(cur,onpick){return el("div",{class:"modes"},Object.keys(TYPES).map(t=>el("button",{type:"button",class:t===cur?"on":"",style:`--c:${typeColor(t)}`,textContent:typeLabel(t),
+  onclick:ev=>{ev.currentTarget.parentNode.querySelectorAll("button").forEach(b=>b.classList.remove("on"));ev.currentTarget.classList.add("on");onpick(t)}})))}
 const KNOWN=new Set(FIELDS.flatMap(([,f])=>f.map(x=>x[0])).concat(["index","name","LinkPath","priority"]));
 
 // ---- status ----
@@ -801,18 +840,16 @@ function drawDrawer(){
   if(e.cuts.length>1)db.append(el("div",{class:"subs"},e.cuts.map((c,i)=>el("button",{class:i===openSub?"on":"",textContent:`${i+1}. ${typeLabel(c.type)}`,onclick:()=>{openSub=i;drawDrawer()}}))));
   const cs=e.cuts[openSub]||e.cuts[0];
   if(cs){
-    db.append(el("div",{class:"sec",textContent:"Mode"}),el("div",{class:"fgrid"},
-      el("label",{},"Type",el("select",{onchange:ev=>{cs.type=ev.target.value;saveCuts()}},
-        [...new Set(Object.keys(TYPES).concat(cs.type))].map(t=>el("option",{value:t,textContent:typeLabel(t),selected:t===cs.type})))),
-      el("label",{},"Layer name",inp(P(cs,"name"),v=>{setP(cs,"name",v);saveCuts()}))));
+    db.append(el("div",{class:"sec",textContent:"Mode"}),modePicker(cs.type,t=>{cs.type=t;saveCuts()}),
+      el("div",{class:"fgrid",style:"margin-top:10px"},el("label",{},"Layer name",inp(P(cs,"name"),v=>{setP(cs,"name",v);saveCuts()}))));
     FIELDS.forEach(([title,fs])=>{
       const vis=fs.filter(([k])=>P(cs,k)!==undefined||title==="Power & speed"||(title==="Fill / image"&&cs.type!=="Cut"&&["interval","angle","bidir","crossHatch"].includes(k))||(title==="Fill / image"&&cs.type==="Image"&&["dpi","ditherMode"].includes(k)));
       if(!vis.length)return;
-      db.append(el("div",{class:"sec",textContent:title}),el("div",{class:"fgrid"},vis.map(([k,l,u])=>el("label",{},l+(u?` (${u})`:""),inp(P(cs,k),v=>{setP(cs,k,v);saveCuts()})))))});
+      db.append(el("div",{class:"sec",textContent:title}),el("div",{class:"fgrid"},vis.map(([k,l,u])=>field(cs,k,l,u,saveCuts))))});
     const others=cs.params.filter(p=>Array.isArray(p)&&!KNOWN.has(p[0]));
     const k=el("input",{placeholder:"Value name, e.g. airAssist"}),v=el("input",{placeholder:"Value",style:"width:110px"});
     db.append(el("details",{class:"adv"},el("summary",{textContent:`All other LightBurn values (${others.length})`}),
-      el("div",{class:"fgrid"},others.map(p=>el("label",{},p[0],inp(p[1],val=>{setP(cs,p[0],val);saveCuts()})))),
+      el("div",{class:"fgrid"},others.map(p=>field(cs,p[0],p[0],"",saveCuts))),
       el("div",{class:"row"},k,v,el("button",{textContent:"Add",onclick:()=>{if(k.value.trim()){setP(cs,k.value.trim(),v.value);saveCuts()}}}))));
   }
   db.append(el("div",{class:"sec",textContent:"Notes (kept in the database, not exported)"}),
@@ -825,14 +862,35 @@ function drawDrawer(){
     el("button",{class:"pri",textContent:"Done",onclick:closePanels}))}
 
 // ---- add ----
-async function addMaterial(){const n=prompt("Material name (e.g. \"Birch Plywood\"):");if(!n)return;
-  await call("POST","/api/materials",{name:n});selMat=S.library[S.library.length-1].id;render()}
-async function addEntry(m){
-  const d=prompt("Name for this setting (e.g. \"Cut through\", \"Dark engrave\"):","New setting");if(d==null)return;
-  const t=(prompt("Type: Cut (line), Scan (fill), Offset (offset fill) or Image","Cut")||"Cut").trim();
-  const T=Object.keys(TYPES).find(x=>x.toLowerCase()===t.toLowerCase())||"Cut";
-  const th=prompt("Material thickness in mm (blank for none):","3");if(th==null)return;
-  const j=await call("POST","/api/entries",{material_id:m.id,description:d,type:T,thickness:th.trim()});openDrawer(j.new_entry)}
+function addMaterial(){$("#newMat").classList.add("on");$("#newMatName").focus()}
+async function createMaterial(){const n=$("#newMatName").value.trim();if(!n)return $("#newMatName").focus();
+  await call("POST","/api/materials",{name:n});$("#newMatName").value="";$("#newMat").classList.remove("on");selMat=S.library[S.library.length-1].id;render()}
+$("#newMatOk").onclick=createMaterial;
+$("#newMatName").addEventListener("keydown",ev=>{if(ev.key==="Enter")createMaterial();if(ev.key==="Escape")$("#newMat").classList.remove("on")});
+let lastThick="3";
+function addEntry(m){
+  const f={material_id:m.id,description:"",type:"Cut",thickness:lastThick};
+  showPanel("addPanel");const b=$("#aBody");b.innerHTML="";
+  const desc=el("input",{placeholder:"e.g. Cut through, Dark engrave, Photo",oninput:ev=>f.description=ev.target.value,
+    onkeydown:ev=>{if(ev.key==="Enter")create()}});
+  const th=el("input",{type:"number",step:"any",value:f.thickness,oninput:ev=>f.thickness=ev.target.value});
+  const thLabel=el("label",{},"Thickness (mm)",th);
+  b.append(el("div",{class:"fgrid"},
+    el("label",{class:"full"},"Material",el("select",{onchange:ev=>f.material_id=+ev.target.value},
+      S.library.map(x=>el("option",{value:x.id,textContent:x.name,selected:x.id===m.id})))),
+    el("label",{class:"full"},"Description",desc)),
+    el("div",{class:"sec",textContent:"Mode"}),modePicker(f.type,t=>f.type=t),
+    el("div",{class:"sec",textContent:"Thickness"}),
+    el("div",{class:"fgrid"},thLabel,el("label",{},"Applies to any thickness",toggle(f.thickness==="",on=>{th.disabled=on;thLabel.style.opacity=on?.4:1;f.thickness=on?"":th.value}))),
+    el("div",{class:"hint",style:"margin-top:14px",textContent:"Starting values are copied from an existing setting of the same mode, so you only change what's different."}));
+  if(f.thickness===""){th.disabled=true;thLabel.style.opacity=.4}
+  async function create(){
+    if(!f.description.trim()){desc.focus();desc.style.borderColor="var(--bad)";return}
+    lastThick=f.thickness;const j=await call("POST","/api/entries",{...f,thickness:String(f.thickness).trim()});
+    selMat=f.material_id;render();openDrawer(j.new_entry)}
+  const fo=$("#aFoot");fo.innerHTML="";
+  fo.append(el("span",{class:"sp"}),el("button",{textContent:"Cancel",onclick:closePanels}),el("button",{class:"pri",textContent:"Create setting",onclick:create}));
+  setTimeout(()=>desc.focus(),200)}
 $("#addMat").onclick=addMaterial;
 
 // ---- LightBurn file panel ----
