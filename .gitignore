@@ -8,3 +8,6 @@ env/
 .vscode/
 *.db
 *.db-journal
+build/
+dist/
+*.spec

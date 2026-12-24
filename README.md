@@ -4,10 +4,21 @@ A visual, browser-based home for your LightBurn material settings. Everything is
 
 ![Library view](docs/screenshot_grid.png)
 
-## Run it
+## Mac app (no Terminal needed)
+1. Go to the [latest Mac build](https://github.com/VikingCreations/Library-Studio/releases/tag/mac-latest) and download the zip for your Mac: **arm64** for Apple Silicon (M1–M4), **x86_64** for Intel. (Apple menu → About This Mac shows which you have.)
+2. Double-click the zip, then drag **Library Studio** into your **Applications** folder.
+3. First launch only: the app isn't signed with a paid Apple Developer ID, so macOS will say it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down to the message about Library Studio and click **Open Anyway**, then confirm. After that it opens like any other app, and you can keep it in the Dock.
+
+The app opens in its own window. Your database is kept in `~/Library/Application Support/Library Studio/library_studio.db` (use **LightBurn file… → Show in Finder** to see it). In the app, **Choose…** next to the export path opens a normal Mac save dialog.
+
+A new build is made by GitHub automatically every time the code changes (see `.github/workflows/build-mac.yml`). To build it yourself on a Mac: `./packaging/build_mac.sh`.
+
+## Run it from source
+
 ```
 pip install -r requirements.txt
-python library_studio.py
+python library_studio.py          # opens in your browser at the address below
+# or: pip install pywebview && python desktop.py   (own window)
 ```
 Open http://127.0.0.1:5057 (only reachable from this computer).
 

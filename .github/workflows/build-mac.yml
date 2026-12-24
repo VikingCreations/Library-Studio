@@ -1,0 +1,57 @@
+name: Build Mac app
+
+on:
+  push:
+    branches: [main, sqlite-database]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15          # Apple Silicon (M1/M2/M3/M4)
+          - runner: macos-15-intel    # Intel Macs
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Library Studio.app
+        run: VERSION="1.0.${{ github.run_number }}" ./packaging/build_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Library-Studio-${{ matrix.runner }}
+          path: dist/Library-Studio-mac-*.zip
+
+  release:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish to the "Mac app (latest)" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la out
+          [ -n "$(ls out/*.zip 2>/dev/null)" ] || { echo "nothing built"; exit 1; }
+          NOTES="Built from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7} on $(date -u +'%Y-%m-%d %H:%M UTC').
+
+          Download the zip for your Mac: arm64 = Apple Silicon (M1-M4), x86_64 = Intel.
+          See the README for first-launch steps."
+          if gh release view mac-latest >/dev/null 2>&1; then
+            gh release edit mac-latest --notes "$NOTES"
+          else
+            gh release create mac-latest --title "Library Studio for Mac (latest build)" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+          gh release upload mac-latest out/*.zip --clobber

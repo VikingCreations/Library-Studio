@@ -23,6 +23,7 @@ Options:  --db path/to/library.db   (default: library_studio.db beside this scri
           --port 5057
 """
 import argparse
+import sys
 import hashlib
 import io
 import json
@@ -38,7 +39,20 @@ from pathlib import Path
 from flask import Flask, g, jsonify, render_template_string, request, send_file
 
 ap = argparse.ArgumentParser(description="LightBurn Library Studio")
-ap.add_argument("--db", default=str(Path(__file__).with_name("library_studio.db")))
+def default_db_path():
+    # The Mac app can't write inside its own bundle, so it keeps the database in
+    # ~/Library/Application Support/Library Studio. Running the .py keeps it beside the script.
+    if getattr(sys, "frozen", False):
+        if sys.platform == "darwin":
+            base = Path.home() / "Library/Application Support/Library Studio"
+        else:
+            base = Path(os.environ.get("APPDATA", Path.home())) / "Library Studio"
+        base.mkdir(parents=True, exist_ok=True)
+        return str(base / "library_studio.db")
+    return str(Path(__file__).with_name("library_studio.db"))
+
+
+ap.add_argument("--db", default=default_db_path())
 ap.add_argument("--port", type=int, default=5057)
 ARGS, _ = ap.parse_known_args()
 DB_PATH = os.path.abspath(ARGS.db)
@@ -900,7 +914,8 @@ function drawFile(){const f=S.file,b=$("#fBody");b.innerHTML="";
   b.append(
     el("div",{class:"box"},el("h4",{textContent:"Export file"}),
       el("div",{class:"hint",textContent:"The .clb LightBurn loads. Library Studio writes it from the database."}),
-      el("div",{class:"row"},pathIn),
+      el("div",{class:"row"},pathIn,window.pywebview?.api?el("button",{textContent:"Choose…",onclick:async()=>{
+        const p=await window.pywebview.api.choose_export_path(pathIn.value);if(p){pathIn.value=p;call("POST","/api/export-settings",{path:p})}}}):null),
       el("div",{class:"row"},el("button",{class:"pri",textContent:"Save path",onclick:()=>call("POST","/api/export-settings",{path:pathIn.value})}),
         el("button",{textContent:"Export now",disabled:!f.path,onclick:()=>call("POST","/api/export-now")})),
       el("label",{class:"inline",style:"margin-top:10px"},el("input",{type:"checkbox",checked:f.auto,onchange:ev=>call("POST","/api/export-settings",{auto:ev.target.checked})}),
@@ -917,7 +932,9 @@ function drawFile(){const f=S.file,b=$("#fBody");b.innerHTML="";
           f.exists?el("button",{textContent:"Import from export file",onclick:()=>{if(mode.value!=="replace"||confirm("Replace everything in the database with the export file?"))call("POST","/api/import",{mode:mode.value})}}):null))})()),
     el("div",{class:"box"},el("h4",{textContent:"Database"}),
       el("div",{class:"hint",textContent:S.db}),
-      el("div",{class:"row"},el("a",{href:"/api/backup-db"},el("button",{textContent:"Download database backup (.sql)"})))))}
+      el("div",{class:"row"},el("a",{href:"/api/backup-db"},el("button",{textContent:"Download database backup (.sql)"})),
+        window.pywebview?.api?el("button",{textContent:"Show in Finder",onclick:()=>window.pywebview.api.reveal(S.db)}):null)))}
+window.addEventListener("pywebviewready",()=>{if($("#filePanel").classList.contains("open"))drawFile()});
 $("#fileBtn").onclick=openFile;$("#sync").onclick=openFile;
 
 // ---- wiring ----
