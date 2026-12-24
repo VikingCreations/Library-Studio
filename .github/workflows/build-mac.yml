@@ -24,6 +24,18 @@ jobs:
           python-version: "3.12"
       - name: Build Library Studio.app
         run: VERSION="1.0.${{ github.run_number }}" ./packaging/build_mac.sh
+      - name: Launch the app and take a screenshot
+        run: |
+          open "dist/Library Studio.app"
+          sleep 20
+          pgrep -fl "Library Studio" || { echo "App is not running"; exit 1; }
+          screencapture -x "dist/launch-${{ matrix.runner }}.png" || true
+          pkill -f "Library Studio" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launch-screenshot-${{ matrix.runner }}
+          path: dist/launch-*.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: Library-Studio-${{ matrix.runner }}
